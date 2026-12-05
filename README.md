@@ -163,13 +163,35 @@ both packages. No package is released merely by pushing `main`.
 
 Before a release, the owner must:
 
-1. Confirm package ID availability/ownership and choose redistribution licensing.
-2. Configure NuGet.org trusted-publisher policies for each package, repository
-   `unclepaul84/PostgresREST-net`, workflow `release.yml`, and environment `nuget`.
-3. Set repository/environment variable `NUGET_USER` to the NuGet username and
-   protect the `nuget` GitHub environment with appropriate approval rules.
-4. Resolve any initial-package bootstrap requirements on NuGet.org, then push
-   an agreed version tag from a commit on `main`.
+1. Confirm rights to redistribute the extracted source under MIT and confirm
+   the package IDs `PostgresREST` and `PostgresREST.Contracts` are available or
+   owned by the NuGet account.
+2. On nuget.org, select **Trusted Publishing** from the account menu and add a
+   policy owned by the intended package owner. Set repository owner
+   `unclepaul84`, repository `PostgresREST-net`, workflow file `release.yml`,
+   and environment `nuget`. Set scopes and package glob patterns to allow
+   publishing both new packages and new versions of both package IDs. See
+   [NuGet trusted publishing](https://learn.microsoft.com/en-us/nuget/nuget-org/trusted-publishing).
+3. In GitHub repository **Settings > Environments**, create `nuget` and set
+   appropriate deployment protection rules. In **Settings > Secrets and
+   variables > Actions > Variables**, create `NUGET_USER` with the NuGet account
+   username (not the email address); alternatively set it as an environment
+   variable on `nuget`.
+4. Merge the release configuration into `main`, choose an unused version, and
+   push a tag pointing to that commit, for example:
+
+   ```bash
+   git checkout main
+   git pull --ff-only
+   git tag v0.1.0
+   git push origin v0.1.0
+   ```
+
+5. In GitHub **Actions > Publish NuGet**, approve the `nuget` deployment if
+   required and check that all jobs succeed. Confirm both packages appear on
+   nuget.org. If one package is published and the other fails, published
+   versions cannot be overwritten; resolve the failure and plan recovery
+   without blindly rerunning the whole publish job.
 
 Publishing uses `NuGet/login` and GitHub OIDC to obtain a short-lived key. No
 long-lived NuGet API key is stored. Contracts publish first; a failure publishing
@@ -182,6 +204,5 @@ Extracted and rewritten from the MySqlREST service and contracts in
 unclepaul84/KGA.OMS, source commit faf8a9203caf45e3c1244b4389f1926a08fc2b0e.
 The source repository remains unchanged.
 
-No redistribution license has yet been granted. Package publication requires
-the repository owner to choose appropriate licensing and configure NuGet trusted
-publishing; no license is inferred from the extraction.
+Licensed under the [MIT License](LICENSE). The owner must confirm the rights to
+redistribute the extracted source under this license before publishing.
