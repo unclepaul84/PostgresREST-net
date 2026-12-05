@@ -1,0 +1,18 @@
+{
+  "Version": "1.0",
+  "Policy": {
+    "RBAC": {
+      "Tables": [
+        {
+          "Name": "products",
+          "RoleActions": [
+            {
+              "Name": "*",
+              "Denied_VERBS": ["POST", "PUT", "DELETE"]
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

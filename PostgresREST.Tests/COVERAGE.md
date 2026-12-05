@@ -12,7 +12,7 @@ The independent .NET 10 xUnit project references only PostgresREST and its contr
 It uses Npgsql 10 and Testcontainers.PostgreSql with the pinned
 `postgres:17.6-alpine` image. Docker and the .NET 10 runtime are required.
 There are no skip attributes, external database fallbacks, conditional assertions,
-Project-specific references, mock databases, or permission-error fallbacks.
+project-specific references, mock databases, or permission-error fallbacks.
 
 One container is shared by the collection; every integration case gets a new
 database, full SQL fixture, and real WebApplication/TestServer host. Disposal
@@ -26,13 +26,12 @@ The full suite requires an available Docker daemon and a .NET 10 runtime.
 
 ## Source inventory and migration mapping
 
-Inventory was read from all three source files under
-The legacy test source, the source `policy.json`, and the preserved policy,
+Inventory was read from the legacy test source, the source `policy.json`, and the preserved policy,
 metadata, and access-validator contracts. Mapping below groups duplicate
 tenant/account/resource-group cases by actual reusable service behavior rather
 than copying project-specific schemas or authentication fixtures.
 
-### `MySqlRESTTests.cs`
+### Legacy REST tests
 
 | Source cases | Destination behavior |
 | --- | --- |
@@ -40,14 +39,14 @@ than copying project-specific schemas or authentication fixtures.
 | `GetAccounts_WithLimit`, `WithOffset`, `WithOrderBy`, `WithDescendingOrder`, `WithTotalCountHeader` | `QueryTests`: exact ordering, pagination, pre-pagination matching count, offset beyond results, default/max 1000, zero limit. |
 | `GetAccounts_WithFilter`, `WithLikeFilter`, `WithDateTimeFilter` | `QueryTests` / `TypeTests`: every JSON operator, direct typed filters, combined AND filters, timestamp filters, empty matches. |
 | `PostTenant`, `PostAccount`, `PostResourceGroup`, `PostWithCompositeKey` | `CrudTests`: inserted object, identity/explicit/UUID/composite keys, string virtual IDs, defaults and persistence. |
-| `Post_WithInvalidData`, `Post_WithMySqlError` | `CrudTests`: malformed bodies, unknown/case-mismatched fields, conversion errors, missing/null required values, duplicate keys and generated fields return explicit 400 without writes; unsupported types fail explicitly at startup. |
+| Invalid POST data and database errors | `CrudTests`: malformed bodies, unknown/case-mismatched fields, conversion errors, missing/null required values, duplicate keys and generated fields return explicit 400 without writes; unsupported types fail explicitly at startup. |
 | `PutTenant`, `PutAccount`, `PutWithCompositeKey`, `PutWithInvalidId` | `CrudTests`: affected counts, exact target, update persistence, bad typed/composite IDs, PK/generated-field rejection, missing rows. |
 | `DeleteTenant`, `DeleteResourceGroup`, `DeleteWithCompositeKey`, `DeleteWithInvalidCompositeKey` | `CrudTests`: actual removal, affected counts, composite PK order, malformed IDs and zero affected. |
 | All `PostAccount_With*DateTime`, `PutAccount_WithValidDateTime`, `PostTenant_WithNullDateTime`, `PostWorkingOrder_WithMultipleDateTimeFields` | `TypeTests`: ISO and SQL-style unspecified timestamps, writable timestamptz UTC normalization, timezone mismatch rejection, date validation, multiple timestamp fields and explicit null. |
 | Explorer table names/columns/composite PK/table comments/column comments/full metadata | `SchemaAndOpenApiTests`: `GetSnapshotAsync`, ordered keys, identity/default/generated flags, actual table and column comment metadata. |
 | All `CommentMetadata_Parse_*` and `CommentMetadata_ParseEnumValues_*` | `CommentMetadataTests`: complete/partial/plain/invalid/empty/null/BOM/whitespace metadata, boolean/string flags, valid and malformed enum pairs, case-insensitive lookup, empty pairs, integer boundaries, first duplicate and whitespace normalization. |
 
-### `MySqlRESTAccessTests.cs`
+### Legacy access tests
 
 | Source cases | Destination behavior |
 | --- | --- |
@@ -106,9 +105,8 @@ than copying project-specific schemas or authentication fixtures.
   are not tested: the new public discovery API is the schema snapshot. Absent
   names are represented by absent snapshot entries / 404 routes, not a legacy
   `GetTableWithMetadataAsync(...)=null` method.
-- MySQL multiple result sets and MySQL session/OUT-variable calling conventions
-  do not transfer to PostgreSQL. PostgreSQL table/SETOF functions and named
-  procedure OUT/INOUT results replace them.
+- PostgreSQL table/SETOF functions and named procedure OUT/INOUT results replace
+  legacy multiple-result-set and session-variable calling conventions.
 - No `GET /table/{id}` route; missing-row reads use `GET /table?id=...`.
   `limit=0` returns no rows rather than the source's unbounded result.
   Malformed/negative pagination returns 400; large limits clamp to 1000.
