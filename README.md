@@ -6,7 +6,7 @@ embeds into ASP.NET Core; the executable host runs independently or in Docker.
 ## Run locally
 
 Install the .NET 10 SDK and use a PostgreSQL database containing tables with
-primary keys. No MySQL migration or provider is included.
+primary keys. Schema and data migration are not included.
 
 ```bash
 export POSTGRES_REST_DB_CONNECTION='Host=localhost;Database=example;Username=example;Password=YOUR_PASSWORD'
@@ -128,7 +128,7 @@ Invocation uses schema-qualified SQL and typed arguments. PostgreSQL can still
 report ambiguity for overloads with overlapping default argument sets; supply
 all distinguishing arguments in that case. Unsupported argument/return types,
 variadic routines, and refcursors are explicitly logged and not exposed.
-PostgreSQL procedures do not provide arbitrary MySQL SELECT result sets.
+Procedure responses are limited to named OUT/INOUT parameters or a success message.
 There is no routine-body migration or automatic refcursor transaction handling.
 
 ## Policies and extension points
@@ -145,6 +145,25 @@ routine name. Validators are trusted application code; raw SQL predicates must
 not contain interpolated untrusted input. Hook implementations must be safe for
 concurrent requests. No domain-specific RBAC, tenant helper, or test signing keys are
 included. Merely loading role/column policy models does not implement that RBAC.
+
+### Policy examples
+
+The examples work with `examples/schema.sql`. Select one before starting the host:
+
+```bash
+export POSTGRES_REST_POLICY_FILE=examples/policy-read-only.json
+dotnet run --project PostgresREST.Host
+```
+
+- [`policy-read-only.json`](examples/policy-read-only.json) denies POST, PUT, and
+  DELETE on `products` for all callers; GET remains available.
+- [`policy-exclude-routine.json`](examples/policy-exclude-routine.json) removes
+  `product_count` from the API and OpenAPI documentation. Add table names to
+  `Excluded_Tables` to hide tables in the same way.
+
+These policies apply globally, not per user. Role-specific rules, column
+permissions, `Allow_If_Not_Defined`, and multitenancy settings require application
+logic in an `IAccessValidator`; they are not enforced by the host automatically.
 
 ## Tests, pipeline, and releases
 

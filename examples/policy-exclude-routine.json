@@ -1,0 +1,7 @@
+{
+  "Version": "1.0",
+  "Policy": {
+    "Excluded_Tables": [],
+    "Excluded_Procs": ["product_count"]
+  }
+}

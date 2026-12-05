@@ -8,7 +8,7 @@
 - Use escaped schema-qualified identifiers and parameterized values.
 - Use `INSERT RETURNING`, column defaults and metadata-based write protection,
   including explicitly supplied UUID/composite keys.
-- Preserve boolean/decimal/UUID/JSON/temporal semantics rather than MySQL coercions.
+- Preserve PostgreSQL boolean/decimal/UUID/JSON/temporal semantics.
 - Support functions/procedures with documented overload routes, input defaults,
   OUT/INOUT, scalar/set/table responses, and explicit unsupported-case reporting.
 - Use one metadata snapshot for endpoint registration and OpenAPI.
