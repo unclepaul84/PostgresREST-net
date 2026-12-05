@@ -1,0 +1,23 @@
+services:
+  postgres:
+    image: postgres:17.7-alpine
+    environment:
+      POSTGRES_DB: postgresrest
+      POSTGRES_USER: postgresrest
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in your local environment}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgresrest -d postgresrest"]
+      interval: 2s
+      timeout: 5s
+      retries: 20
+    volumes:
+      - ./examples/schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro
+  api:
+    build: .
+    environment:
+      POSTGRES_REST_DB_CONNECTION: Host=postgres;Database=postgresrest;Username=postgresrest;Password=${POSTGRES_PASSWORD}
+    ports:
+      - "127.0.0.1:${POSTGRES_REST_PORT:-8080}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy

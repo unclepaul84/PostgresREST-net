@@ -1,0 +1,59 @@
+﻿{
+  "Version": "1.0",
+  "Policy": {
+    "Excluded_Tables": [ "Table1" ],
+    "Excluded_Procs": [ "Proc123" ],
+    "Multitenancy": {
+      "Tenant_Id_Column_or_Parameter": "tenant_id"
+    },
+    "RBAC": {
+      "Allow_If_Not_Defined": false,
+      "Tables": [
+        {
+          "Name": "Table1",
+          "RoleActions": [
+
+            {
+              "Name": "*",
+              "Allowed_VERBS": [ "*" ],
+              "Denied_VERBS": [ "PATCH" ],
+              "Columns": {
+                "Allow_View": [ "*" ],
+                "Allow_Edit": [ "*" ],
+                "Deny_View": [ ],
+                "Deny_Edit": [ ]
+              }
+
+            },
+            {
+              "Name": "ORDER_SUBMIT",
+              "Allowed_VERBS": [ "GET", "PUT", "POST", "DELETE" ],
+              "Denied_VERBS": [ "PATCH" ],
+              "Columns": {
+                "Allow_View": [ "*" ],
+                "Allow_Edit": [ "Col2", "Col3" ],
+                "Deny_View": [ "Col4" ],
+                "Deny_Edit": [ "Col1", "Col4" ]
+              }
+
+            }
+          ]
+
+        }
+      ],
+      "Procs": [
+        {
+          "Name": "Proc1",
+          "RoleActions": [
+            {
+              "Name": "ALL",
+              "Allowed_VERBS": [ "POST" ],
+              "Denied_VERBS": []
+
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

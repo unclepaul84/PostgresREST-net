@@ -1,0 +1,15 @@
+@host = http://localhost:8080
+
+GET {{host}}/products?available=true&limit=10&order_by=name&order_dir=ASC
+
+###
+POST {{host}}/products
+Content-Type: application/json
+
+{"name":"Example","price":12.34}
+
+###
+POST {{host}}/_fn/product_count
+Content-Type: application/json
+
+{}

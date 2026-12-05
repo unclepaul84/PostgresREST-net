@@ -1,0 +1,10 @@
+**/bin/
+**/obj/
+TestResults/
+PackageTestResults/
+artifacts/
+.vs/
+.idea/
+.env
+*.user
+__pycache__/

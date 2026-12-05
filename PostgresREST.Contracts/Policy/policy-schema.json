@@ -1,0 +1,175 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "PostgreSQL REST API Policy Schema",
+  "description": "Schema for defining access control policies for PostgreSQL REST API endpoints",
+  "type": "object",
+  "required": [ "Version", "Policy" ],
+  "properties": {
+    "Version": {
+      "type": "string",
+      "description": "Policy schema version",
+      "pattern": "^\\d+\\.\\d+$"
+    },
+    "Policy": {
+      "type": "object",
+      "required": [],
+      "properties": {
+        "Excluded_Tables": {
+          "type": "array",
+          "description": "List of tables to exclude from REST API exposure",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "Excluded_Procs": {
+          "type": "array",
+          "description": "List of stored procedures to exclude from REST API exposure",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "Multitenancy": {
+          "type": "object",
+          "description": "Multi-tenancy configuration",
+          "properties": {
+            "Tenant_Id_Column_or_Parameter": {
+              "type": "string",
+              "description": "Name of the tenant ID column or parameter used for tenant isolation"
+            }
+          }
+        },
+        "RBAC": {
+          "type": "object",
+          "description": "Role-Based Access Control configuration",
+          "properties": {
+            "Allow_If_Not_Defined": {
+              "type": "boolean",
+              "description": "Default behavior when no RBAC rule is defined for a resource",
+              "default": false
+            },
+            "Tables": {
+              "type": "array",
+              "description": "Table-level access control rules",
+              "items": {
+                "type": "object",
+                "required": [ "Name" ],
+                "properties": {
+                  "Name": {
+                    "type": "string",
+                    "description": "Table name"
+                  },
+                  "Roles": {
+                    "type": "array",
+                    "description": "Role-specific permissions for this table",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "object",
+                        "properties": {
+                          "Allowed_VERBS": {
+                            "type": "array",
+                            "description": "HTTP verbs allowed for this role",
+                            "items": {
+                              "type": "string",
+                              "enum": [ "GET", "POST", "PUT", "DELETE", "PATCH", "*" ]
+                            }
+                          },
+                          "Denied_VERBS": {
+                            "type": "array",
+                            "description": "HTTP verbs denied for this role (takes precedence over allowed)",
+                            "items": {
+                              "type": "string",
+                              "enum": [ "GET", "POST", "PUT", "DELETE", "PATCH", "*" ]
+                            }
+                          },
+                          "Columns": {
+                            "type": "object",
+                            "description": "Column-level permissions",
+                            "properties": {
+                              "Allow_View": {
+                                "type": "array",
+                                "description": "Columns the role can view (use '*' for all columns)",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "Allow_Edit": {
+                                "type": "array",
+                                "description": "Columns the role can edit (use '*' for all columns)",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "Deny_View": {
+                                "type": "array",
+                                "description": "Columns the role cannot view (takes precedence, use '*' to deny all)",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "Deny_Edit": {
+                                "type": "array",
+                                "description": "Columns the role cannot edit (takes precedence, use '*' to deny all)",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "Procs": {
+              "type": "array",
+              "description": "Stored procedure-level access control rules",
+              "items": {
+                "type": "object",
+                "required": [ "Name" ],
+                "properties": {
+                  "Name": {
+                    "type": "string",
+                    "description": "Stored procedure name"
+                  },
+                  "Roles": {
+                    "type": "array",
+                    "description": "Role-specific permissions for this procedure",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "object",
+                        "properties": {
+                          "Allowed_VERBS": {
+                            "type": "array",
+                            "description": "HTTP verbs allowed for this role",
+                            "items": {
+                              "type": "string",
+                              "enum": [ "GET", "POST", "PUT", "DELETE", "PATCH", "*" ]
+                            }
+                          },
+                          "Denied_VERBS": {
+                            "type": "array",
+                            "description": "HTTP verbs denied for this role (takes precedence over allowed)",
+                            "items": {
+                              "type": "string",
+                              "enum": [ "GET", "POST", "PUT", "DELETE", "PATCH", "*" ]
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

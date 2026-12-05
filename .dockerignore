@@ -1,0 +1,7 @@
+**/bin
+**/obj
+.git
+.env
+artifacts
+TestResults
+PackageTestResults
