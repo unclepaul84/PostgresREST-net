@@ -198,11 +198,6 @@ long-lived NuGet API key is stored. Contracts publish first; a failure publishin
 the hosting package remains a failed release, not a success. Published versions
 are immutable; the workflow does not silently skip duplicates.
 
-## Provenance and license
+## License
 
-Extracted and rewritten from the MySqlREST service and contracts in
-unclepaul84/KGA.OMS, source commit faf8a9203caf45e3c1244b4389f1926a08fc2b0e.
-The source repository remains unchanged.
-
-Licensed under the [MIT License](LICENSE). The owner must confirm the rights to
-redistribute the extracted source under this license before publishing.
+Licensed under the [MIT License](LICENSE).
