@@ -10,7 +10,7 @@ using PostgresREST.Models;
 
 namespace PostgresREST.Services;
 
-internal sealed class RestHandlers(NpgsqlDataSource source, PostgresRestOptions options,
+internal sealed class RestHandlers(RequestDatabaseContext database, PostgresRestOptions options,
     IHttpContextAccessor accessor, IAccessValidator? validator = null, IPolicy? policy = null)
 {
     private static readonly string[] Meta = ["limit", "offset", "order_by", "order_dir", "filter"];
@@ -75,20 +75,22 @@ internal sealed class RestHandlers(NpgsqlDataSource source, PostgresRestOptions 
             order = " ORDER BY " + string.Join(", ", columns.Select(c => Sql.Quote(c.Name) + " " + dir));
         }
         var name = Sql.Qualified(options.Schema, table.Name);
-        await using var conn = await source.OpenConnectionAsync(ctx.RequestAborted);
-        await using var count = new NpgsqlCommand("SELECT count(*) FROM " + name + where, conn);
-        AddParameters(count, parameters);
-        var total = await count.ExecuteScalarAsync(ctx.RequestAborted);
-        ctx.Response.Headers["X-Total-Count"] = System.Convert.ToString(total, CultureInfo.InvariantCulture);
-        await using var cmd = new NpgsqlCommand("SELECT " + SelectColumns(table) + " FROM " + name
-            + where + order + " LIMIT @limit OFFSET @offset", conn);
-        AddParameters(cmd, parameters);
-        cmd.Parameters.AddWithValue("limit", limit);
-        cmd.Parameters.AddWithValue("offset", offset);
-        var rows = await Sql.ReadAsync(cmd, ctx.RequestAborted);
-        IEnumerable<dynamic> result = rows;
-        result = validator?.Filter_Response_for_GET(accessor, table.Name, Map(table), result) ?? result;
-        return Results.Ok(result);
+        return await database.ExecuteAsync<IResult>(ctx, false, async conn =>
+        {
+            await using var count = new NpgsqlCommand("SELECT count(*) FROM " + name + where, conn);
+            AddParameters(count, parameters);
+            var total = await count.ExecuteScalarAsync(ctx.RequestAborted);
+            ctx.Response.Headers["X-Total-Count"] = System.Convert.ToString(total, CultureInfo.InvariantCulture);
+            await using var cmd = new NpgsqlCommand("SELECT " + SelectColumns(table) + " FROM " + name
+                + where + order + " LIMIT @limit OFFSET @offset", conn);
+            AddParameters(cmd, parameters);
+            cmd.Parameters.AddWithValue("limit", limit);
+            cmd.Parameters.AddWithValue("offset", offset);
+            var rows = await Sql.ReadAsync(cmd, ctx.RequestAborted);
+            IEnumerable<dynamic> result = rows;
+            result = validator?.Filter_Response_for_GET(accessor, table.Name, Map(table), result) ?? result;
+            return Results.Ok(result);
+        });
     }
 
     public async Task<IResult> PostAsync(TableSchema table, HttpContext ctx)
@@ -101,12 +103,14 @@ internal sealed class RestHandlers(NpgsqlDataSource source, PostgresRestOptions 
         var values = body.Count == 0 ? " DEFAULT VALUES" :
             " (" + string.Join(", ", body.Keys.Select(Sql.Quote)) + ") VALUES ("
             + string.Join(", ", body.Keys.Select((_, i) => "@p" + i)) + ")";
-        await using var conn = await source.OpenConnectionAsync(ctx.RequestAborted);
-        await using var cmd = new NpgsqlCommand("INSERT INTO " + Sql.Qualified(options.Schema, table.Name)
-            + values + " RETURNING " + SelectColumns(table), conn);
-        AddParameters(cmd, parameters);
-        var rows = await Sql.ReadAsync(cmd, ctx.RequestAborted);
-        return Results.Ok(rows.Single());
+        return await database.ExecuteAsync<IResult>(ctx, false, async conn =>
+        {
+            await using var cmd = new NpgsqlCommand("INSERT INTO " + Sql.Qualified(options.Schema, table.Name)
+                + values + " RETURNING " + SelectColumns(table), conn);
+            AddParameters(cmd, parameters);
+            var rows = await Sql.ReadAsync(cmd, ctx.RequestAborted);
+            return Results.Ok(rows.Single());
+        });
     }
 
     public async Task<IResult> PutAsync(TableSchema table, string id, HttpContext ctx)
@@ -194,18 +198,20 @@ internal sealed class RestHandlers(NpgsqlDataSource source, PostgresRestOptions 
         var sql = routine.Kind == "p" ? "CALL " + invocation :
             routine.ReturnsSet || routine.ReturnType == "record" || hasOutput
             ? "SELECT * FROM " + invocation : "SELECT " + invocation + " AS result";
-        await using var conn = await source.OpenConnectionAsync(ctx.RequestAborted);
-        await using var cmd = new NpgsqlCommand(sql, conn);
-        AddParameters(cmd, parameters);
-        if (routine.Kind == "f" && routine.ReturnType == "void")
+        return await database.ExecuteAsync<IResult>(ctx, routine.Kind == "p", async conn =>
         {
-            await cmd.ExecuteNonQueryAsync(ctx.RequestAborted);
-            return Results.Ok(Array.Empty<object>());
-        }
-        var rows = await Sql.ReadAsync(cmd, ctx.RequestAborted);
-        if (routine.Kind != "p") return Results.Ok(rows);
-        if (rows.Count != 0) return Results.Ok(new { outputParameters = rows.Single() });
-        return Results.Ok(new { message = "Procedure executed successfully" });
+            await using var cmd = new NpgsqlCommand(sql, conn);
+            AddParameters(cmd, parameters);
+            if (routine.Kind == "f" && routine.ReturnType == "void")
+            {
+                await cmd.ExecuteNonQueryAsync(ctx.RequestAborted);
+                return Results.Ok(Array.Empty<object>());
+            }
+            var rows = await Sql.ReadAsync(cmd, ctx.RequestAborted);
+            if (routine.Kind != "p") return Results.Ok(rows);
+            if (rows.Count != 0) return Results.Ok(new { outputParameters = rows.Single() });
+            return Results.Ok(new { message = "Procedure executed successfully" });
+        });
     }
 
     private void CheckVerb(string table, string verb)
@@ -311,10 +317,12 @@ internal sealed class RestHandlers(NpgsqlDataSource source, PostgresRestOptions 
 
     private async Task<int> Execute(string sql, List<NpgsqlParameter> parameters, HttpContext ctx)
     {
-        await using var conn = await source.OpenConnectionAsync(ctx.RequestAborted);
-        await using var cmd = new NpgsqlCommand(sql, conn);
-        AddParameters(cmd, parameters);
-        return await cmd.ExecuteNonQueryAsync(ctx.RequestAborted);
+        return await database.ExecuteAsync(ctx, false, async conn =>
+        {
+            await using var cmd = new NpgsqlCommand(sql, conn);
+            AddParameters(cmd, parameters);
+            return await cmd.ExecuteNonQueryAsync(ctx.RequestAborted);
+        });
     }
 
     private static void AddParameters(NpgsqlCommand command, List<NpgsqlParameter> parameters)

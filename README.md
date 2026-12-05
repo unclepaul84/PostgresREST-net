@@ -26,6 +26,7 @@ document at `/swagger/v1/swagger.json`.
 | `POSTGRES_REST_OPEN_ID_SERVER` | Optional HTTPS OpenID issuer; enables JWT authentication |
 | `POSTGRES_REST_AUDIENCE` | Optional expected JWT audience; audience validation is enabled when supplied |
 | `POSTGRES_REST_POLICY_FILE` | Optional policy JSON file; invalid files fail startup |
+| `POSTGRES_REST_ROLE_MAPPING_FILE` | Optional JSON file mapping authenticated claims to PostgreSQL roles |
 | `ASPNETCORE_URLS` | Standard ASP.NET Core listen addresses |
 
 Use a least-privilege PostgreSQL role. Without an authentication configuration,
@@ -60,6 +61,71 @@ host reads the variables above. `MapPostgresRESTAsync` also installs the service
 CORS, Swagger, and optional authentication middleware. Call it before starting
 the host. Applications that configure their own authentication may set
 `RequireAuthentication = true` and register an ASP.NET Core authentication scheme.
+
+## PostgreSQL roles and row-level security
+
+Role mapping is opt-in. Configure a claim type, an explicit mapping from claim
+values to PostgreSQL roles, and the claim types that policies may read:
+
+```csharp
+options.DatabaseRoleMapping = new DatabaseRoleMapping
+{
+    ClaimType = "db_role",
+    Roles = new() { ["reader"] = "api_reader", ["writer"] = "api_writer" },
+    ExposedClaims = ["tenant"]
+};
+```
+
+For the standalone host, set `POSTGRES_REST_ROLE_MAPPING_FILE` to a JSON file:
+
+```json
+{
+  "claimType": "db_role",
+  "roles": { "reader": "api_reader", "writer": "api_writer" },
+  "exposedClaims": ["tenant"]
+}
+```
+
+The host also requires `POSTGRES_REST_OPEN_ID_SERVER`. Mapping enables
+authentication automatically. Only claims from authenticated identities are
+used. Claim types and values are case-sensitive .NET claim types and values;
+JWT bearer authentication may map standard JWT claim names to .NET claim types.
+Configure the actual claim types supplied by the authentication scheme. The host
+application is responsible for making that scheme trustworthy and validating
+issuer, signature, audience, and other relevant token constraints.
+
+Exactly one distinct mapped database role must be selected. No match or
+conflicting mapped roles returns 403; multiple values that map to the same role
+are allowed. Unknown claim values never become database roles. Unauthenticated
+requests receive an authentication challenge. Unselected claims and the bearer
+token are not forwarded.
+
+Selected claims are available through `current_setting('request.jwt.claims', true)`
+as a JSON object whose properties are the exact claim types and whose values are
+arrays of strings. Missing claims are omitted. For example:
+
+```sql
+ALTER TABLE public.orders ENABLE ROW LEVEL SECURITY;
+CREATE POLICY tenant_orders ON public.orders
+  USING ((current_setting('request.jwt.claims', true)::jsonb->'tenant') ? tenant_id::text)
+  WITH CHECK ((current_setting('request.jwt.claims', true)::jsonb->'tenant') ? tenant_id::text);
+```
+
+For mapped requests, table operations and functions use a transaction-local
+role and claims; the GET count and rows share that context. Procedures use
+session settings so they may commit or roll back internally; settings are reset
+before the connection is reused. Procedure code is trusted and can change its
+own session state; transaction-local changes inside a procedure end at transaction
+boundaries. A procedure that commits before failing can leave committed changes.
+Schema discovery uses the connection role, not a mapped role.
+
+Grant the login role permission to `SET ROLE` to each mapped role, and grant
+those roles only the schema, table, sequence, and routine privileges they need.
+Mapped roles must not be superusers, have `BYPASSRLS`, or own protected tables
+(unless `FORCE ROW LEVEL SECURITY` is appropriate). Review role inheritance,
+views, and `SECURITY DEFINER` routines: they can bypass the intended RLS
+restrictions. Mapping does not replace PostgreSQL grants, policies, or existing
+application-level access hooks.
 
 ## Table API
 

@@ -92,6 +92,9 @@ than copying project-specific schemas or authentication fixtures.
 - OpenAPI collection/item/routine routes, no-PK/excluded-object omission,
   snapshot path alignment and required/default/OUT argument schemas.
 - Custom host authentication without an external OpenID server.
+- Opt-in claim-to-database-role mapping with validated JWTs, PostgreSQL RLS
+  for CRUD and routines, selected claims, transaction-controlling procedures,
+  and pooled connection cleanup after failures and cancellation.
 
 ## Deliberate omissions and contract changes
 
