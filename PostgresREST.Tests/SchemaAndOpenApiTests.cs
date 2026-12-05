@@ -164,8 +164,8 @@ public sealed class SchemaAndOpenApiTests(PostgresFixture fixture)
             .EnumerateArray());
         Assert.Equal(1, row.GetProperty("Key").GetInt32());
         Assert.Equal("1", row.GetProperty("id").GetString());
-        await app.PostAsync("/MixedCase", new { Key = 2, DisplayName = "Second" });
-        await app.PutAsync("/MixedCase/2", new { DisplayName = "Changed" });
+        await app.PostAsync("/MixedCase", new Dictionary<string, object> { ["Key"] = 2, ["DisplayName"] = "Second" });
+        await app.PutAsync("/MixedCase/2", new Dictionary<string, object> { ["DisplayName"] = "Changed" });
         Assert.Equal("Changed", await app.ScalarAsync<string>("SELECT \"DisplayName\" FROM \"MixedCase\" WHERE \"Key\"=2"));
         await app.JsonAsync(await app.Client.GetAsync("/MixedCase?displayname=Second"), HttpStatusCode.BadRequest);
         await app.JsonAsync(await app.Client.GetAsync("/MixedCase?order_by=key"), HttpStatusCode.BadRequest);
