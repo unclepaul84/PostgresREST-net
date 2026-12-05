@@ -117,7 +117,7 @@ public sealed class AccessTests(PostgresFixture fixture)
     }
 
     [Fact]
-    public async Task WildcardPolicyDeniedVerbsOverrideWildcardAllowsWithoutOmsRbac()
+    public async Task WildcardPolicyDeniedVerbsOverrideWildcardAllowsWithoutDomainRbac()
     {
         var policy = new Policy
         {

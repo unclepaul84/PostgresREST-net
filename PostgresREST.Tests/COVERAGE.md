@@ -12,7 +12,7 @@ The independent .NET 10 xUnit project references only PostgresREST and its contr
 It uses Npgsql 10 and Testcontainers.PostgreSql with the pinned
 `postgres:17.6-alpine` image. Docker and the .NET 10 runtime are required.
 There are no skip attributes, external database fallbacks, conditional assertions,
-OMS project references, mock databases, or permission-error fallbacks.
+Project-specific references, mock databases, or permission-error fallbacks.
 
 One container is shared by the collection; every integration case gets a new
 database, full SQL fixture, and real WebApplication/TestServer host. Disposal
@@ -27,10 +27,10 @@ The full suite requires an available Docker daemon and a .NET 10 runtime.
 ## Source inventory and migration mapping
 
 Inventory was read from all three source files under
-`KGA.OMS.Tests/MySqlREST`, the source `policy.json`, and the preserved policy,
+The legacy test source, the source `policy.json`, and the preserved policy,
 metadata, and access-validator contracts. Mapping below groups duplicate
 tenant/account/resource-group cases by actual reusable service behavior rather
-than copying OMS schemas or its authentication fixtures.
+than copying project-specific schemas or authentication fixtures.
 
 ### `MySqlRESTTests.cs`
 
@@ -52,11 +52,11 @@ than copying OMS schemas or its authentication fixtures.
 | Source cases | Destination behavior |
 | --- | --- |
 | Successful/partial GET and partial-column responses; own-tenant GET, policies plus limit/order/filter, broker-2 row isolation | `AccessTests.StandaloneHooksConstrainRowsRedactFieldsModifyBodiesAndProtectDeletes`: standalone WHERE hook, filtered count, AND composition, response redaction; no concrete tenant/role lookup. |
-| Allowed POST/PUT/DELETE; wrong-tenant POST, forbidden balance/role-ID edits, multiple-column write rejection | `AccessTests`: callbacks modify POST/PUT bodies and DELETE predicate; operation denials and forbidden-column atomicity return 403 without writes. Concrete OMS tenant/column rules are replaced by a fake implementing the original interface. |
+| Allowed POST/PUT/DELETE; wrong-tenant POST, forbidden balance/role-ID edits, multiple-column write rejection | `AccessTests`: callbacks modify POST/PUT bodies and DELETE predicate; operation denials and forbidden-column atomicity return 403 without writes. Concrete domain tenant/column rules are replaced by a fake implementing the original interface. |
 | Disabled user, no-access routine, role-specific forbidden verbs | `AccessTests`: callback 403 for GET/response filter/POST/PUT/DELETE/functions/procedures; host authentication 401 and authenticated CRUD/routine success. |
-| Wildcard allow/deny table verbs, excluded table/procedure, admin DELETE denial | `AccessTests.WildcardPolicyDeniedVerbsOverrideWildcardAllowsWithoutOmsRbac` and `SchemaAndOpenApiTests.SingletonPolicyExclusionsHideTablesAndBothRoutineKindsFromRuntimeAndSwagger`. |
+| Wildcard allow/deny table verbs, excluded table/procedure, admin DELETE denial | `AccessTests.WildcardPolicyDeniedVerbsOverrideWildcardAllowsWithoutDomainRbac` and `SchemaAndOpenApiTests.SingletonPolicyExclusionsHideTablesAndBothRoutineKindsFromRuntimeAndSwagger`. |
 | `ExecuteStoredProcedure_GetAllAccountCount`, `GetAccountsByTenant`, no result-set success, `CalculateAccountStats_WithOUTParams` | `RoutineTests`: scalar/SETOF/table/record functions, named OUT/INOUT procedure results, no-output procedure success and actual side effects. |
-| `ExecuteUndefinedProc`, GET undefined table with `Allow_If_Not_Defined` | Discovered unlisted `items`/routines work without an OMS validator; global-denial policy sets `AllowIfNotDefined=true`. Parser round trip preserves the flag. No fabricated routes for absent database objects. |
+| `ExecuteUndefinedProc`, GET undefined table with `Allow_If_Not_Defined` | Discovered unlisted `items`/routines work without a domain-specific validator; global-denial policy sets `AllowIfNotDefined=true`. Parser round trip preserves the flag. No fabricated routes for absent database objects. |
 | Missing required POST fields, invalid query parameters | `CrudTests`, `QueryTests`: 400 and unchanged data. Unknown fields are deliberately rejected, not silently ignored. |
 | Limit zero, non-existent GET ID, zero/negative balances, special external IDs, empty/single resource group | `QueryTests` / `CrudTests`: zero/negative/exact-one/empty results, quoted text, `limit=0` empty array, missing row via `GET /items?id=...`. |
 | Routine null parameter, empty results, many parameters | `RoutineTests`: null distinct from omitted defaults, no rows as `[]`, seven typed arguments including UUID/date/decimal/jsonb/array. |
@@ -96,7 +96,7 @@ than copying OMS schemas or its authentication fixtures.
 
 ## Deliberate omissions and contract changes
 
-- No concrete OMS RBAC, tenant membership, disabled-user store, JWT fixtures,
+- No concrete domain-specific RBAC, tenant membership, disabled-user store, JWT fixtures,
   account/broker/order entities, business policies or domain-specific role matrix.
   Generic access-hook integration and original policy-model/parser behavior remain.
 - No original `Performance_ManyLookups_ShouldBefast`, stopwatch thresholds,
