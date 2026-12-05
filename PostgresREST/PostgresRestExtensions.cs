@@ -22,11 +22,23 @@ public static class PostgresRestExtensions
             throw new ArgumentException("A PostgreSQL connection string is required.");
         if (string.IsNullOrWhiteSpace(options.Schema))
             throw new ArgumentException("A PostgreSQL schema is required.");
+        if (options.DatabaseRoleMapping is { } mapping)
+        {
+            if (string.IsNullOrWhiteSpace(mapping.ClaimType) || mapping.Roles is null || mapping.Roles.Count == 0
+                || mapping.Roles.Any(pair => string.IsNullOrWhiteSpace(pair.Key) || string.IsNullOrWhiteSpace(pair.Value))
+                || mapping.ExposedClaims is null || mapping.ExposedClaims.Any(string.IsNullOrWhiteSpace)
+                || mapping.ExposedClaims.Distinct(StringComparer.Ordinal).Count() != mapping.ExposedClaims.Count)
+                throw new ArgumentException("Invalid PostgreSQL database role mapping configuration.");
+            // Copy to enforce exact claim-value matching regardless of the caller's dictionary comparer.
+            mapping.Roles = new Dictionary<string, string>(mapping.Roles, StringComparer.Ordinal);
+            options.RequireAuthentication = true;
+        }
         options.RequireAuthentication |= !string.IsNullOrWhiteSpace(options.OpenIdAuthority);
         services.AddSingleton(options);
         services.TryAddSingleton<IPolicy>(provider => provider.GetService<Policy>() ?? new Policy());
         services.AddSingleton(_ => NpgsqlDataSource.Create(options.ConnectionString));
         services.AddSingleton<PostgresSchemaExplorer>();
+        services.AddSingleton<RequestDatabaseContext>();
         services.AddSingleton<RestHandlers>();
         services.AddHttpContextAccessor();
         services.AddCors();

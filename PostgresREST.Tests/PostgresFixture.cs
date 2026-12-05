@@ -33,7 +33,10 @@ public sealed class PostgresFixture : IAsyncLifetime
         Action<IServiceCollection>? configure = null,
         bool requireAuthentication = false,
         bool includeUnsupportedTable = false,
-        Action<WebApplication>? configureApplication = null)
+        Action<WebApplication>? configureApplication = null,
+        Action<PostgresRestOptions>? configureOptions = null,
+        Func<NpgsqlConnection, Task>? initializeDatabase = null,
+        bool pooled = false)
     {
         var database = "rest_" + Guid.NewGuid().ToString("N");
         await using (var admin = new NpgsqlConnection(_container.GetConnectionString()))
@@ -46,7 +49,9 @@ public sealed class PostgresFixture : IAsyncLifetime
         var connectionString = new NpgsqlConnectionStringBuilder(_container.GetConnectionString())
         {
             Database = database,
-            Pooling = false
+            Pooling = pooled,
+            MaxPoolSize = 1,
+            NoResetOnClose = pooled
         }.ConnectionString;
         try
         {
@@ -62,6 +67,8 @@ public sealed class PostgresFixture : IAsyncLifetime
                         "CREATE TABLE public.unsupported (id integer PRIMARY KEY, location point)", connection);
                     await unsupported.ExecuteNonQueryAsync();
                 }
+                if (initializeDatabase is not null)
+                    await initializeDatabase(connection);
             }
 
             var builder = WebApplication.CreateBuilder(new WebApplicationOptions
@@ -77,6 +84,7 @@ public sealed class PostgresFixture : IAsyncLifetime
                 if (schema is not null)
                     options.Schema = schema;
                 options.RequireAuthentication = requireAuthentication;
+                configureOptions?.Invoke(options);
             });
             configure?.Invoke(builder.Services);
             var application = builder.Build();

@@ -6,6 +6,49 @@ namespace PostgresREST.Tests;
 public sealed class RegistrationTests
 {
     [Fact]
+    public void RoleMappingRequiresValidConfigurationAndEnablesAuthentication()
+    {
+        var services = new ServiceCollection();
+        Assert.Throws<ArgumentException>(() => services.AddPostgresREST(options =>
+        {
+            options.ConnectionString = "Host=localhost;Database=example";
+            options.DatabaseRoleMapping = new DatabaseRoleMapping();
+        }));
+        services = new ServiceCollection();
+        services.AddPostgresREST(options =>
+        {
+            options.ConnectionString = "Host=localhost;Database=example";
+            options.DatabaseRoleMapping = new DatabaseRoleMapping
+            {
+                ClaimType = "role",
+                Roles = new() { ["reader"] = "db_reader" }
+            };
+        });
+        using var provider = services.BuildServiceProvider();
+        Assert.True(provider.GetRequiredService<PostgresRestOptions>().RequireAuthentication);
+    }
+
+    [Fact]
+    public void RoleMappingRejectsDuplicateClaimsAndEmptyRoleNames()
+    {
+        var mapping = new DatabaseRoleMapping
+        {
+            ClaimType = "role",
+            Roles = new() { ["reader"] = "db_reader" },
+            ExposedClaims = ["tenant", "tenant"]
+        };
+        void Register() => new ServiceCollection().AddPostgresREST(options =>
+        {
+            options.ConnectionString = "Host=localhost;Database=example";
+            options.DatabaseRoleMapping = mapping;
+        });
+        Assert.Throws<ArgumentException>(Register);
+        mapping.ExposedClaims.Clear();
+        mapping.Roles["reader"] = " ";
+        Assert.Throws<ArgumentException>(Register);
+    }
+
+    [Fact]
     public void ConcretePolicyRegistrationIsAvailableThroughPolicyInterface()
     {
         var policy = new Policy { ExcludedTables = ["private"] };
