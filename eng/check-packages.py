@@ -12,7 +12,7 @@ for package in ("PostgresREST.Contracts", "PostgresREST"):
             raise SystemExit(f"Missing library or README in {path}.")
         if any("KGA." in name or "Tests.dll" in name or "Host.dll" in name for name in names):
             raise SystemExit(f"Unintended binaries in {path}.")
-        spec = ET.fromstring(archive.read(f"{package}.nuspec"))
+        spec = ET.XML(archive.read(f"{package}.nuspec"))
         license_metadata = spec.find(".//{*}metadata/{*}license")
         if license_metadata is None or license_metadata.attrib.get("type") != "expression" or license_metadata.text != "MIT":
             raise SystemExit(f"Missing MIT license expression in {path}.")

@@ -143,7 +143,7 @@ Register `IAccessValidator` for application-specific filtering/body changes and
 authorization. Routine callbacks retain the original method name and receive the
 routine name. Validators are trusted application code; raw SQL predicates must
 not contain interpolated untrusted input. Hook implementations must be safe for
-concurrent requests. No OMS-specific RBAC, tenant helper, or test signing keys are
+concurrent requests. No domain-specific RBAC, tenant helper, or test signing keys are
 included. Merely loading role/column policy models does not implement that RBAC.
 
 ## Tests, pipeline, and releases

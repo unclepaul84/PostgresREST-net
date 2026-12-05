@@ -1,6 +1,6 @@
 # PostgresREST requirements
 
-- PostgreSQL only; .NET 10 minimal APIs with Npgsql. No OMS project dependency.
+- PostgreSQL only; .NET 10 minimal APIs with Npgsql. No project-specific dependency.
 - One configured schema, default `public`; discover only tables with primary keys.
 - Preserve table CRUD paths, typed direct/JSON filters, allowlisted operators and
   sorting, `:::` virtual IDs, and matching `X-Total-Count` headers.
@@ -13,11 +13,11 @@
   OUT/INOUT, scalar/set/table responses, and explicit unsupported-case reporting.
 - Use one metadata snapshot for endpoint registration and OpenAPI.
 - Optional OpenID/JWT authentication and trusted policy/access-validator hooks;
-  OMS-specific RBAC is excluded.
+  domain-specific RBAC is excluded.
 - Full standalone Testcontainers tests must execute in CI and releases without
   database skips. Package-consumer tests must exercise packed libraries, not
   project references.
 - Version-tag releases publish hosting and contracts packages only after validation
   using NuGet trusted publishing/OIDC, subject to publisher ownership/bootstrap.
-- Leave KGA.OMS unchanged; create a private independent repository with clean
+- Leave legacy projects unchanged; create a private independent repository with clean
   initial history. Schema/data migration is not included.
