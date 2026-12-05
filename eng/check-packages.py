@@ -13,6 +13,9 @@ for package in ("PostgresREST.Contracts", "PostgresREST"):
         if any("KGA." in name or "Tests.dll" in name or "Host.dll" in name for name in names):
             raise SystemExit(f"Unintended binaries in {path}.")
         spec = ET.fromstring(archive.read(f"{package}.nuspec"))
+        license_metadata = spec.find(".//{*}metadata/{*}license")
+        if license_metadata is None or license_metadata.attrib.get("type") != "expression" or license_metadata.text != "MIT":
+            raise SystemExit(f"Missing MIT license expression in {path}.")
         dependencies = list(spec.findall(".//{*}dependency"))
         if any("mysql" in d.attrib["id"].lower() or d.attrib["id"].startswith("KGA.") for d in dependencies):
             raise SystemExit(f"Unintended dependencies in {path}.")
