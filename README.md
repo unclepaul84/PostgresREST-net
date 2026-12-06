@@ -3,6 +3,43 @@
 PostgreSQL-only schema-driven REST endpoints for .NET 10. The hosting library
 embeds into ASP.NET Core; the executable host runs independently or in Docker.
 
+## Architecture
+
+```mermaid
+flowchart LR
+    Client["HTTP client"]
+    OIDC["OpenID Connect issuer"]
+    DB[("PostgreSQL")]
+
+    subgraph Host["Standalone host or embedding ASP.NET Core application"]
+        Auth["Optional authentication and authorization"]
+        Routes["Generated REST endpoints"]
+        Handlers["Request handlers"]
+        Policy["Optional policy"]
+        Validator["Optional access validator"]
+        Explorer["Schema explorer"]
+        Snapshot["Schema snapshot"]
+        Swagger["Swagger / OpenAPI"]
+        Pool["Npgsql data source / connection pool"]
+    end
+
+    Client --> Auth --> Routes --> Handlers
+    Auth -. "Optional issuer discovery" .-> OIDC
+    Policy -. "Exclusions" .-> Explorer
+    Policy -. "Global denied verbs" .-> Handlers
+    Validator -. "Access checks and modifications" .-> Handlers
+    Explorer --> Snapshot
+    Snapshot --> Routes
+    Snapshot --> Swagger
+    Explorer --> Pool
+    Handlers --> Pool
+    Pool --> DB
+```
+
+At startup, schema discovery uses the configured database connection role to
+build the endpoint and OpenAPI snapshot. Request handlers use the same data
+source, with optional per-request database role mapping.
+
 ## Run locally
 
 Install the .NET 10 SDK and use a PostgreSQL database containing tables with
@@ -99,6 +136,29 @@ conflicting mapped roles returns 403; multiple values that map to the same role
 are allowed. Unknown claim values never become database roles. Unauthenticated
 requests receive an authentication challenge. Unselected claims and the bearer
 token are not forwarded.
+
+```mermaid
+flowchart TD
+    Request["Authenticated request"] --> Claims["Authenticated claims"]
+    Config["Configured role mapping and claim allowlist"] --> Select["Select mapped role and claims"]
+    Claims --> Select
+    Select --> Decision{"Exactly one distinct mapped role?"}
+    Decision -- No --> Forbidden["403 Forbidden"]
+    Decision -- Yes --> Kind{"Request operation"}
+    Kind -- "Table or function" --> Local["Transaction-local role and claims"]
+    Kind -- "Procedure" --> Session["Session role and claims"]
+    Local --> Execute["Execute SQL"]
+    Session --> Execute
+    Execute --> Postgres[("PostgreSQL grants and RLS policies")]
+    Postgres --> Cleanup{"Context cleanup"}
+    Cleanup -- "Transaction" --> Finish["Commit or roll back"]
+    Cleanup -- "Procedure" --> Reset["Reset role and claims before reuse"]
+    Reset -- "Reset fails" --> Discard["Clear pool; do not reuse connection"]
+```
+
+The diagram applies only when role mapping is enabled. Authentication challenges
+unauthenticated requests before mapping; without mapping, requests use the
+connection role.
 
 Selected claims are available through `current_setting('request.jwt.claims', true)`
 as a JSON object whose properties are the exact claim types and whose values are
