@@ -16,13 +16,17 @@ internal sealed class RequestDatabaseContext(NpgsqlDataSource source, PostgresRe
             return await execute(connection);
         }
 
-        var claims = context.User.Identities.Where(identity => identity.IsAuthenticated)
+        var identities = context.User.Identities.Where(identity => identity.IsAuthenticated).ToArray();
+        if (identities.Length == 0)
+            throw new UnauthorizedAccessException("An authenticated identity is required for database role mapping.");
+        var claims = identities
             .SelectMany(identity => identity.Claims).ToArray();
         var roles = claims.Where(claim => claim.Type == mapping.ClaimType)
             .Select(claim => mapping.Roles.TryGetValue(claim.Value, out var role) ? role : null)
             .Where(role => role is not null).Distinct(StringComparer.Ordinal).ToArray();
-        if (roles.Length != 1)
+        if (roles.Length > 1 || roles.Length == 0 && mapping.DefaultRole is null)
             throw new UnauthorizedAccessException("No unique database role is mapped for this request.");
+        var role = roles.Length == 1 ? roles[0]! : mapping.DefaultRole!;
 
         var selectedClaims = mapping.ExposedClaims
             .Select(type => new { Type = type, Values = claims.Where(claim => claim.Type == type).Select(claim => claim.Value).ToArray() })
@@ -34,7 +38,7 @@ internal sealed class RequestDatabaseContext(NpgsqlDataSource source, PostgresRe
         if (!procedure)
         {
             await using var transaction = await conn.BeginTransactionAsync(context.RequestAborted);
-            await SetContextAsync(conn, roles[0]!, json, true, context.RequestAborted);
+            await SetContextAsync(conn, role, json, true, context.RequestAborted);
             var result = await execute(conn);
             await transaction.CommitAsync(context.RequestAborted);
             return result;
@@ -42,7 +46,7 @@ internal sealed class RequestDatabaseContext(NpgsqlDataSource source, PostgresRe
 
         try
         {
-            await SetContextAsync(conn, roles[0]!, json, false, context.RequestAborted);
+            await SetContextAsync(conn, role, json, false, context.RequestAborted);
             return await execute(conn);
         }
         finally

@@ -14,5 +14,6 @@ public sealed class DatabaseRoleMapping
 {
     public string ClaimType { get; set; } = "";
     public Dictionary<string, string> Roles { get; set; } = new(StringComparer.Ordinal);
+    public string? DefaultRole { get; set; }
     public List<string> ExposedClaims { get; set; } = [];
 }
