@@ -1,7 +1,6 @@
 # PostgresREST
 
-PostgreSQL-only schema-driven REST endpoints for .NET 10. The hosting library
-embeds into ASP.NET Core; the executable host runs independently or in Docker.
+PostgreSQL schema-driven REST endpoints for .NET 10. implemented as ASP.NET Core middleware.
 
 ## Architecture
 
