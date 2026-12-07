@@ -1,6 +1,8 @@
 # PostgresREST
 
-PostgreSQL schema-driven REST endpoints for .NET 10. implemented as ASP.NET Core middleware.
+Provide your data to AI agents in a generic and secure manner!
+
+PostgreSQL schema-driven REST endpoints for .NET 10. implemented as ASP.NET Core middleware (like PostgREST but for .NET ecosystem).
 
 ## Architecture
 
