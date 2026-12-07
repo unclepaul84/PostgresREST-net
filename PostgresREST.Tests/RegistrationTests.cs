@@ -46,6 +46,9 @@ public sealed class RegistrationTests
         mapping.ExposedClaims.Clear();
         mapping.Roles["reader"] = " ";
         Assert.Throws<ArgumentException>(Register);
+        mapping.Roles["reader"] = "db_reader";
+        mapping.DefaultRole = " ";
+        Assert.Throws<ArgumentException>(Register);
     }
 
     [Fact]

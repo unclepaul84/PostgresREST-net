@@ -26,6 +26,7 @@ public static class PostgresRestExtensions
         {
             if (string.IsNullOrWhiteSpace(mapping.ClaimType) || mapping.Roles is null || mapping.Roles.Count == 0
                 || mapping.Roles.Any(pair => string.IsNullOrWhiteSpace(pair.Key) || string.IsNullOrWhiteSpace(pair.Value))
+                || mapping.DefaultRole is not null && string.IsNullOrWhiteSpace(mapping.DefaultRole)
                 || mapping.ExposedClaims is null || mapping.ExposedClaims.Any(string.IsNullOrWhiteSpace)
                 || mapping.ExposedClaims.Distinct(StringComparer.Ordinal).Count() != mapping.ExposedClaims.Count)
                 throw new ArgumentException("Invalid PostgreSQL database role mapping configuration.");

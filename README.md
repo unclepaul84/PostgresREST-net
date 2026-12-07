@@ -109,6 +109,7 @@ options.DatabaseRoleMapping = new DatabaseRoleMapping
 {
     ClaimType = "db_role",
     Roles = new() { ["reader"] = "api_reader", ["writer"] = "api_writer" },
+    DefaultRole = "api_reader",
     ExposedClaims = ["tenant"]
 };
 ```
@@ -119,6 +120,7 @@ For the standalone host, set `POSTGRES_REST_ROLE_MAPPING_FILE` to a JSON file:
 {
   "claimType": "db_role",
   "roles": { "reader": "api_reader", "writer": "api_writer" },
+  "defaultRole": "api_reader",
   "exposedClaims": ["tenant"]
 }
 ```
@@ -131,20 +133,27 @@ Configure the actual claim types supplied by the authentication scheme. The host
 application is responsible for making that scheme trustworthy and validating
 issuer, signature, audience, and other relevant token constraints.
 
-Exactly one distinct mapped database role must be selected. No match or
-conflicting mapped roles returns 403; multiple values that map to the same role
-are allowed. Unknown claim values never become database roles. Unauthenticated
-requests receive an authentication challenge. Unselected claims and the bearer
-token are not forwarded.
+Exactly one distinct mapped database role must be selected. If no claim value
+matches, the optional `DefaultRole` (`defaultRole` in JSON) is used; when it is
+omitted, the request returns 403. This includes both missing and unmapped claim
+values. Conflicting mapped roles always return 403; multiple values that map to
+the same role are allowed. Unknown claim values never become database roles.
+The default does not enable anonymous access: unauthenticated requests receive
+an authentication challenge. Choose a least-privilege default, since it also
+applies to authenticated users with unrecognized values. Unselected claims and
+the bearer token are not forwarded.
 
 ```mermaid
 flowchart TD
     Request["Authenticated request"] --> Claims["Authenticated claims"]
     Config["Configured role mapping and claim allowlist"] --> Select["Select mapped role and claims"]
     Claims --> Select
-    Select --> Decision{"Exactly one distinct mapped role?"}
-    Decision -- No --> Forbidden["403 Forbidden"]
-    Decision -- Yes --> Kind{"Request operation"}
+    Select --> Decision{"Distinct mapped roles"}
+    Decision -- "More than one" --> Forbidden["403 Forbidden"]
+    Decision -- "None" --> Default{"Default role configured?"}
+    Default -- No --> Forbidden
+    Default -- Yes --> Kind{"Request operation"}
+    Decision -- "One" --> Kind
     Kind -- "Table or function" --> Local["Transaction-local role and claims"]
     Kind -- "Procedure" --> Session["Session role and claims"]
     Local --> Execute["Execute SQL"]
@@ -180,8 +189,9 @@ boundaries. A procedure that commits before failing can leave committed changes.
 Schema discovery uses the connection role, not a mapped role.
 
 Grant the login role permission to `SET ROLE` to each mapped role, and grant
-those roles only the schema, table, sequence, and routine privileges they need.
-Mapped roles must not be superusers, have `BYPASSRLS`, or own protected tables
+those roles and the default role only the schema, table, sequence, and routine
+privileges they need. The login role must also be able to `SET ROLE` to the default.
+Mapped and default roles must not be superusers, have `BYPASSRLS`, or own protected tables
 (unless `FORCE ROW LEVEL SECURITY` is appropriate). Review role inheritance,
 views, and `SECURITY DEFINER` routines: they can bypass the intended RLS
 restrictions. Mapping does not replace PostgreSQL grants, policies, or existing

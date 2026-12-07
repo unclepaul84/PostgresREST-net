@@ -112,18 +112,27 @@ public sealed class DatabaseRoleMappingTests(PostgresFixture fixture)
                         ValidateLifetime = true
                     };
                 }),
-            configureOptions: options => options.DatabaseRoleMapping = Mapping(reader, writer),
+            configureOptions: options =>
+            {
+                var mapping = Mapping(reader, writer);
+                mapping.DefaultRole = reader;
+                options.DatabaseRoleMapping = mapping;
+            },
             initializeDatabase: connection => SetupAsync(connection, reader, writer));
         var handler = new JwtSecurityTokenHandler();
-        string Token(SecurityKey signingKey) => handler.WriteToken(new JwtSecurityToken(
+        string Token(SecurityKey signingKey, bool includeRole = true) => handler.WriteToken(new JwtSecurityToken(
             issuer: "test-issuer", audience: "test-audience",
-            claims: [new Claim("db_role", "reader"), new Claim("tenant", "a")],
+            claims: includeRole
+                ? [new Claim("db_role", "reader"), new Claim("tenant", "a")]
+                : [new Claim("tenant", "a")],
             expires: DateTime.UtcNow.AddMinutes(5),
             signingCredentials: new SigningCredentials(signingKey, SecurityAlgorithms.HmacSha256)));
         app.Client.DefaultRequestHeaders.Authorization = new("Bearer", Token(key));
         Assert.Equal("a", Assert.Single((await app.GetAsync("/secured")).EnumerateArray()).GetProperty("tenant").GetString());
+        app.Client.DefaultRequestHeaders.Authorization = new("Bearer", Token(key, includeRole: false));
+        Assert.Equal("a", Assert.Single((await app.GetAsync("/secured")).EnumerateArray()).GetProperty("tenant").GetString());
         var wrongKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes("different-integration-signing-key-not-for-production"));
-        app.Client.DefaultRequestHeaders.Authorization = new("Bearer", Token(wrongKey));
+        app.Client.DefaultRequestHeaders.Authorization = new("Bearer", Token(wrongKey, includeRole: false));
         Assert.Equal(HttpStatusCode.Unauthorized, (await app.Client.GetAsync("/secured")).StatusCode);
     }
 
@@ -163,6 +172,52 @@ public sealed class DatabaseRoleMappingTests(PostgresFixture fixture)
             .GetProperty("result").GetString()!;
         Assert.DoesNotContain("\"tenant\"", json);
         Assert.DoesNotContain("secret", json);
+    }
+
+    [Fact]
+    public async Task DefaultRoleAppliesOnlyWhenNoRoleMatchesAndStillEnforcesRls()
+    {
+        var suffix = Guid.NewGuid().ToString("N");
+        var reader = "reader_" + suffix;
+        var writer = "writer_" + suffix;
+        await using var app = await fixture.CreateAsync(
+            configure: AddAuthentication,
+            configureOptions: options =>
+            {
+                var mapping = Mapping(reader, writer);
+                mapping.DefaultRole = reader;
+                options.DatabaseRoleMapping = mapping;
+            },
+            initializeDatabase: connection => SetupAsync(connection, reader, writer), pooled: true);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await app.Client.GetAsync("/secured")).StatusCode);
+        var database = app.Services.GetRequiredService<RequestDatabaseContext>();
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            database.ExecuteAsync(new DefaultHttpContext(), false, _ => Task.FromResult(true)));
+
+        SetIdentity(app.Client, ",", "a", "secret");
+        var response = await app.Client.GetAsync("/secured");
+        var rows = await app.JsonAsync(response);
+        Assert.Equal("1", Assert.Single(response.Headers.GetValues("X-Total-Count")));
+        Assert.Equal("a", Assert.Single(rows.EnumerateArray()).GetProperty("tenant").GetString());
+        Assert.Equal(1, Assert.Single((await app.PostAsync("/_fn/visible_secured", new { })).EnumerateArray())
+            .GetProperty("result").GetInt32());
+        Assert.Equal(HttpStatusCode.BadRequest, (await app.Client.PostAsJsonAsync("/secured", new { id = 3, tenant = "a" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await app.Client.PostAsJsonAsync("/_sp/commit_context", new { })).StatusCode);
+        await AssertCleanAsync(app);
+
+        SetIdentity(app.Client, "unknown", "b", "secret");
+        Assert.Equal("b", Assert.Single((await app.GetAsync("/secured")).EnumerateArray()).GetProperty("tenant").GetString());
+        SetIdentity(app.Client, "writer,unknown", "a", "secret");
+        await app.PostAsync("/secured", new { id = 3, tenant = "a" });
+        await app.PostAsync("/_sp/commit_context", new { });
+        Assert.Equal(writer + ":a:2", await app.ScalarAsync<string>("SELECT value FROM context_audit"));
+        await AssertCleanAsync(app);
+        SetIdentity(app.Client, "reader,writer", "a", "secret");
+        Assert.Equal(HttpStatusCode.Forbidden, (await app.Client.GetAsync("/secured")).StatusCode);
+        SetIdentity(app.Client, "bad", "a", "secret");
+        Assert.Equal(HttpStatusCode.BadRequest, (await app.Client.GetAsync("/secured")).StatusCode);
+        await AssertCleanAsync(app);
     }
 
     private static DatabaseRoleMapping Mapping(string reader, string writer) => new()
