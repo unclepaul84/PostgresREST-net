@@ -38,10 +38,10 @@ public sealed class PostgresSchemaExplorer
 
         var tables = new List<TableSchema>();
         var tableRows = await conn.QueryAsync<TableRow>("""
-            SELECT c.oid::bigint AS "Oid", c.relname AS "Name",
+            SELECT c.oid::bigint AS "Oid", c.relname AS "Name", c.relkind IN ('v', 'm') AS "IsView",
                    coalesce(obj_description(c.oid, 'pg_class'), '') AS "Comment"
             FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
-            WHERE n.nspname = @Schema AND c.relkind IN ('r', 'p') AND NOT c.relispartition
+            WHERE n.nspname = @Schema AND c.relkind IN ('r', 'p', 'v', 'm') AND NOT c.relispartition
             ORDER BY c.relname
             """, options);
         foreach (var table in tableRows)
@@ -66,7 +66,7 @@ public sealed class PostgresSchemaExplorer
                 WHERE a.attrelid = @Oid::oid AND a.attnum > 0 AND NOT a.attisdropped
                 ORDER BY a.attnum
                 """, table)).ToList();
-            if (!columns.Any(c => c.PrimaryKeyOrder > 0))
+            if (!table.IsView && !columns.Any(c => c.PrimaryKeyOrder > 0))
             {
                 logger.LogInformation("Not exposing table {Table}: no primary key.", table.Name);
                 continue;
@@ -80,7 +80,7 @@ public sealed class PostgresSchemaExplorer
             if (table.Name.StartsWith('_') || table.Name.Equals("swagger", StringComparison.OrdinalIgnoreCase)
                 || table.Name.IndexOfAny(['/', '{', '}']) >= 0)
                 throw new InvalidOperationException($"Table '{table.Name}' conflicts with reserved REST routes.");
-            tables.Add(new TableSchema(table.Name, table.Comment, columns));
+            tables.Add(new TableSchema(table.Name, table.Comment, columns) { IsView = table.IsView });
         }
 
         var routines = new List<RoutineSchema>();
@@ -150,6 +150,7 @@ public sealed class PostgresSchemaExplorer
         public long Oid { get; set; }
         public string Name { get; set; } = "";
         public string Comment { get; set; } = "";
+        public bool IsView { get; set; }
     }
     private sealed class RoutineRow
     {
