@@ -44,7 +44,7 @@ source, with optional per-request database role mapping.
 ## Run locally
 
 Install the .NET 10 SDK and use a PostgreSQL database containing tables with
-primary keys. Schema and data migration are not included.
+primary keys (and optionally views). Schema and data migration are not included.
 
 ```bash
 export POSTGRES_REST_DB_CONNECTION='Host=localhost;Database=example;Username=example;Password=YOUR_PASSWORD'
@@ -208,6 +208,13 @@ For each discovered table with a primary key:
 | `POST /{table}` | Insert a JSON object; return the actual row and generated/default values |
 | `PUT /{table}/{id}` | Update supplied fields; return `{"affected": count}` |
 | `DELETE /{table}/{id}` | Delete by primary key; return `{"affected": count}` |
+
+Views (including materialized views) in the configured schema are exposed as
+read-only resources: only `GET /{view}` is registered and documented. Views
+have no primary key, so they have no synthesized `id` field or `/{id}` route;
+`POST`, `PUT`, and `DELETE` are not available. Filtering, ordering, pagination,
+and policy/RLS handling for GET work as for tables, and `Excluded_Tables`
+also hides views.
 
 GET supports direct typed column filters, JSON filters, `limit`, `offset`,
 `order_by`, and `order_dir`. Limit defaults to 1000 and is capped at 1000.

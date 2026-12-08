@@ -21,13 +21,13 @@ public sealed class DynamicDocumentFilter(PostgresSchemaExplorer explorer, IPoli
                 Type = "object",
                 Properties = table.Columns.ToDictionary(c => c.Name, c => ColumnSchema(c))
             };
-            row.Properties["id"] = new() { Type = "string", Description = "Primary key components joined with :::." };
+            if (!table.IsView) row.Properties["id"] = new() { Type = "string", Description = "Primary key components joined with :::." };
             var array = new OpenApiSchema { Type = "array", Items = row };
             var path = new OpenApiPathItem();
             var itemPath = new OpenApiPathItem();
-            var query = table.Columns.Where(c => !new[] { "id", "limit", "offset", "order_by", "order_dir", "filter" }.Contains(c.Name)).Select(c =>
+            var query = table.Columns.Where(c => !new[] { table.IsView ? "" : "id", "limit", "offset", "order_by", "order_dir", "filter" }.Contains(c.Name)).Select(c =>
                 Parameter(c.Name, ColumnSchema(c), ParameterLocation.Query)).ToList();
-            query.Add(Parameter("id", new() { Type = "string" }, ParameterLocation.Query));
+            if (!table.IsView) query.Add(Parameter("id", new() { Type = "string" }, ParameterLocation.Query));
             foreach (var name in new[] { "limit", "offset", "order_by", "order_dir", "filter" })
                 query.Add(Parameter(name, new()
                 {
@@ -40,6 +40,12 @@ public sealed class DynamicDocumentFilter(PostgresSchemaExplorer explorer, IPoli
             get.Parameters = query;
             get.Responses["200"].Headers["X-Total-Count"] = new() { Schema = new() { Type = "integer", Format = "int64" } };
             path.Operations[OperationType.Get] = get;
+            if (table.IsView)
+            {
+                var viewDenied = (policy as Policy)?.Rbac?.GetTablePermission(table.Name)?.GetRoleAccess("*")?.DeniedVerbs;
+                if (!PolicyAccess.IsDenied(viewDenied, "GET")) document.Paths["/" + table.Name] = path;
+                continue;
+            }
             var post = Operation(table.Name, "Insert row", Describe(table.Comment), row);
             post.RequestBody = Body(WriteSchema(table, false));
             path.Operations[OperationType.Post] = post;

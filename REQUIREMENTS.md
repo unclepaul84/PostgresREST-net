@@ -1,7 +1,7 @@
 # PostgresREST requirements
 
 - PostgreSQL only; .NET 10 minimal APIs with Npgsql. No project-specific dependency.
-- One configured schema, default `public`; discover only tables with primary keys.
+- One configured schema, default `public`; discover tables with primary keys (full CRUD) and views (read-only, GET only).
 - Preserve table CRUD paths, typed direct/JSON filters, allowlisted operators and
   sorting, `:::` virtual IDs, and matching `X-Total-Count` headers.
 - Default/max list size 1000; malformed/negative pagination is rejected.

@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json;
 
 namespace PostgresREST.Tests;
@@ -24,6 +25,28 @@ public sealed class QueryTests(PostgresFixture fixture)
         Assert.Equal(new[] { 5, 0, -2 }, descending.EnumerateArray()
             .Select(x => x.GetProperty("quantity").GetInt32()).ToArray());
         Assert.Empty((await app.GetAsync("/items?offset=9999")).EnumerateArray());
+    }
+
+    [Fact]
+    public async Task ViewsAreReadOnlyAndQueryable()
+    {
+        await using var app = await fixture.CreateAsync(initializeDatabase: async connection =>
+        {
+            await using var cmd = new Npgsql.NpgsqlCommand(
+                "CREATE VIEW public.enabled_items AS SELECT item_key, name FROM public.items WHERE enabled", connection);
+            await cmd.ExecuteNonQueryAsync();
+        });
+        var rows = await app.GetAsync("/enabled_items?order_by=item_key");
+        Assert.Equal(2, rows.GetArrayLength());
+        Assert.False(rows[0].TryGetProperty("id", out _));
+        Assert.Equal(HttpStatusCode.BadRequest, (await app.Client.GetAsync("/enabled_items?id=1")).StatusCode);
+        Assert.NotEqual(HttpStatusCode.OK, (await app.Client.PostAsJsonAsync("/enabled_items", new { name = "x" })).StatusCode);
+        Assert.NotEqual(HttpStatusCode.OK, (await app.Client.DeleteAsync("/enabled_items/1")).StatusCode);
+        var paths = (await app.GetAsync("/swagger/v1/swagger.json")).GetProperty("paths");
+        var path = paths.GetProperty("/enabled_items");
+        Assert.True(path.TryGetProperty("get", out _));
+        Assert.False(path.TryGetProperty("post", out _));
+        Assert.False(paths.TryGetProperty("/enabled_items/{id}", out _));
     }
 
     [Fact]

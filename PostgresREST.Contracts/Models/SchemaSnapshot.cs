@@ -2,6 +2,8 @@ namespace PostgresREST.Models;
 
 public sealed record TableSchema(string Name, string Comment, IReadOnlyList<ColumnInfo> Columns)
 {
+    public bool IsView { get; init; }
+
     public List<ColumnInfo> PrimaryKeys => Columns.Where(c => c.PrimaryKeyOrder > 0)
         .OrderBy(c => c.PrimaryKeyOrder).ToList();
 }

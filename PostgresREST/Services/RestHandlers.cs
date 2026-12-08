@@ -27,7 +27,7 @@ internal sealed class RestHandlers(RequestDatabaseContext database, PostgresRest
         foreach (var item in query.Where(q => !Meta.Contains(q.Key)))
         {
             if (item.Value.Count != 1) throw new ArgumentException($"Expected one value for '{item.Key}'.");
-            if (item.Key == "id")
+            if (item.Key == "id" && !table.IsView)
                 AddKeyFilters(table, item.Value.ToString(), "=", filters, parameters);
             else
             {
@@ -47,7 +47,7 @@ internal sealed class RestHandlers(RequestDatabaseContext database, PostgresRest
                     throw new ArgumentException("Each filter requires field, operator, and value.");
                 var operatorName = op.GetString()!;
                 if (!Operators.Contains(operatorName)) throw new ArgumentException("Invalid filter operator.");
-                if (field.GetString() == "id")
+                if (field.GetString() == "id" && !table.IsView)
                 {
                     if (value.ValueKind == JsonValueKind.String)
                         AddKeyFilters(table, value.GetString()!, operatorName, filters, parameters);
@@ -71,7 +71,7 @@ internal sealed class RestHandlers(RequestDatabaseContext database, PostgresRest
         if (query.TryGetValue("order_by", out var sort))
         {
             var dir = query.TryGetValue("order_dir", out var d) ? d.ToString().ToUpperInvariant() : "ASC";
-            var columns = sort.ToString() == "id" ? table.PrimaryKeys : [Column(table, sort.ToString())];
+            var columns = sort.ToString() == "id" && !table.IsView ? table.PrimaryKeys : [Column(table, sort.ToString())];
             order = " ORDER BY " + string.Join(", ", columns.Select(c => Sql.Quote(c.Name) + " " + dir));
         }
         var name = Sql.Qualified(options.Schema, table.Name);
@@ -277,8 +277,10 @@ internal sealed class RestHandlers(RequestDatabaseContext database, PostgresRest
     }
 
     private static string SelectColumns(TableSchema table) =>
-        string.Join(", ", table.Columns.Where(c => c.Name != "id").Select(c => Sql.Quote(c.Name)).Append(
-            "concat_ws(':::', " + string.Join(", ", table.PrimaryKeys.Select(c => Sql.Quote(c.Name))) + ") AS id"));
+        table.IsView
+            ? string.Join(", ", table.Columns.Select(c => Sql.Quote(c.Name)))
+            : string.Join(", ", table.Columns.Where(c => c.Name != "id").Select(c => Sql.Quote(c.Name)).Append(
+                "concat_ws(':::', " + string.Join(", ", table.PrimaryKeys.Select(c => Sql.Quote(c.Name))) + ") AS id"));
 
     private static async Task<Dictionary<string, object>> ReadBody(HttpContext ctx)
     {

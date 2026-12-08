@@ -115,6 +115,7 @@ public static class PostgresRestExtensions
         foreach (var table in snapshot.Tables)
         {
             Defaults(app.MapGet("/" + table.Name, (Func<HttpContext, Task<IResult>>)(ctx => handlers.GetAsync(table, ctx))));
+            if (table.IsView) continue;
             Defaults(app.MapPost("/" + table.Name, (Func<HttpContext, Task<IResult>>)(ctx => handlers.PostAsync(table, ctx))));
             Defaults(app.MapPut("/" + table.Name + "/{id}", (HttpContext ctx, string id) => handlers.PutAsync(table, id, ctx)));
             Defaults(app.MapDelete("/" + table.Name + "/{id}", (HttpContext ctx, string id) => handlers.DeleteAsync(table, id, ctx)));
